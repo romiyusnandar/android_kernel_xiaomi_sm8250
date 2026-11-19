@@ -78,6 +78,23 @@ SCHED_FEAT(RT_RUNTIME_SHARE, true)
 SCHED_FEAT(LB_MIN, false)
 SCHED_FEAT(ATTACH_AGE_LOAD, true)
 
+/*
+ * Advance detach_tasks()' scan window by rotating the examined block to the
+ * head of cfs_tasks, instead of moving each rejected task there one by one.
+ *
+ * Turn off to get the upstream per-reject list_move() behaviour.
+ */
+SCHED_FEAT(LB_ROTATE_BLOCK, true)
+
+/*
+ * Compare a migration candidate's cost against the remaining imbalance budget
+ * directly when pulling into an idle CPU, conceding to the cheapest overshoot
+ * (< 2 * imbalance) if the scan admits nothing.
+ *
+ * Turn off to get the upstream relaxation behaviour everywhere.
+ */
+SCHED_FEAT(LB_CONCEDE_CHEAPEST, true)
+
 SCHED_FEAT(WA_IDLE, true)
 SCHED_FEAT(WA_WEIGHT, true)
 SCHED_FEAT(WA_BIAS, true)
