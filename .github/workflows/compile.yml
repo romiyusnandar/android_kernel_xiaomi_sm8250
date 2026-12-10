@@ -1,4 +1,4 @@
-name: Compile kernel
+name: Build RmiKernel-Alioth
 
 on:
   push:
@@ -8,13 +8,22 @@ on:
 jobs:
   compile:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential cpio flex libelf-dev libssl-dev \
+            lz4 python3 zip zstd
 
       - name: Restore AOSP Clang cache
         id: clang-cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v4
         with:
           path: aosp-clang
           key: aosp-clang-r574158-linux-x86
@@ -22,31 +31,113 @@ jobs:
       - name: Get AOSP Clang
         if: steps.clang-cache.outputs.cache-hit != 'true'
         run: |
-          wget https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/f6b1d28edf435e1bf40c9a869adf1727522d1434/clang-r574158.tar.gz >/dev/null 2>&1
-          mkdir aosp-clang
+          wget -q https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/f6b1d28edf435e1bf40c9a869adf1727522d1434/clang-r574158.tar.gz
+          mkdir -p aosp-clang
           tar -xzf clang-r574158.tar.gz -C aosp-clang
+          rm -f clang-r574158.tar.gz
 
       - name: Save AOSP Clang cache
         if: steps.clang-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@v4
         with:
           path: aosp-clang
           key: aosp-clang-r574158-linux-x86
 
       - name: Compile kernel
-        run: ./scripts/compile.sh -d vendor/xiaomi/alioth_defconfig -c $PWD/aosp-clang -u Rve -H RvEnterprises --clean
+        run: |
+          set -o pipefail
+          ./scripts/compile.sh \
+            -d vendor/xiaomi/alioth_defconfig \
+            -c "$PWD/aosp-clang" \
+            -u romiyusnandar \
+            -H RmiKernel \
+            --clean
+          test -f out/arch/arm64/boot/Image
 
-      - name: Upload Image & DTBO
-        uses: actions/upload-artifact@v7
+      - name: Package AnyKernel3 flashable zip
+        id: package
+        run: |
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
+          rm -rf AnyKernel3/.git AnyKernel3/README.md AnyKernel3/modules AnyKernel3/patch AnyKernel3/ramdisk
+
+          cat << 'EOF' > AnyKernel3/anykernel.sh
+          # AnyKernel3 Ramdisk Mod Script
+          # osm0sis @ xda-developers
+
+          ## AnyKernel setup
+          properties() { '
+          kernel.string=RmiKernel-Alioth by romiyusnandar
+          do.devicecheck=1
+          do.modules=0
+          do.systemless=1
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=alioth
+          device.name2=aliothin
+          supported.versions=
+          supported.patchlevels=
+          '; }
+
+          ## AnyKernel install
+          BLOCK=boot;
+          IS_SLOT_DEVICE=1;
+          RAMDISK_COMPRESSION=auto;
+          PATCH_VBMETA_FLAG=auto;
+
+          . tools/ak3-core.sh;
+
+          split_boot;
+          flash_boot;
+          ## end boot install
+
+          ## vendor_boot install (dtb for alioth)
+          BLOCK=vendor_boot;
+          IS_SLOT_DEVICE=1;
+          RAMDISK_COMPRESSION=auto;
+          PATCH_VBMETA_FLAG=auto;
+
+          reset_ak;
+
+          split_boot;
+          flash_boot;
+          ## end vendor_boot install
+          EOF
+
+          cp out/arch/arm64/boot/Image AnyKernel3/Image
+          if [ -f out/arch/arm64/boot/dtb.img ]; then
+            cp out/arch/arm64/boot/dtb.img AnyKernel3/dtb
+          fi
+          if [ -f out/arch/arm64/boot/dtbo.img ]; then
+            cp out/arch/arm64/boot/dtbo.img AnyKernel3/dtbo.img
+          fi
+
+          KERNEL_VER="$(tr -d '\r\n' < localversion | sed 's/^-//')"
+          BUILD_DATE="$(date +%Y%m%d)"
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          ZIP_NAME="${KERNEL_VER}-${BUILD_DATE}-${SHORT_SHA}.zip"
+
+          (cd AnyKernel3 && zip -r9 "../${ZIP_NAME}" .)
+          echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload AnyKernel3 flashable zip
+        uses: actions/upload-artifact@v4
         with:
-          name: RvKernel-Alioth
-          path: |
-            out/arch/arm64/boot/Image
-            out/arch/arm64/boot/dtb.img
-            out/arch/arm64/boot/dtbo.img
+          name: ${{ steps.package.outputs.zip_name }}
+          path: ${{ steps.package.outputs.zip_name }}
 
-      - name: Upload log
-        uses: actions/upload-artifact@v7
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="build-$(date +%Y%m%d)-$(git rev-parse --short=7 HEAD)"
+          gh release create "$TAG" "${{ steps.package.outputs.zip_name }}" \
+            --title "${{ steps.package.outputs.zip_name }}" \
+            --notes "Automated build of RmiKernel-Alioth from commit $(git rev-parse --short=7 HEAD)." \
+            --latest
+
+      - name: Upload compile log
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: compile-log
           path: out/compile.log
