@@ -1247,6 +1247,16 @@ SYSCALL_DEFINE1(newuname, struct new_utsname __user *, name)
 	down_read(&uts_sem);
 	memcpy(&tmp, utsname(), sizeof(tmp));
 	up_read(&uts_sem);
+
+	/*
+	 * Android 16 / 25Q2+ netbpfload rejects kernels reporting < 5.4.
+	 * Spoof uname release to 5.4.299 only for BPF loader daemons.
+	 */
+	if (!strncmp(current->comm, "netbpfload", 10) ||
+	    !strncmp(current->comm, "bpfloader", 9) ||
+	    !strncmp(current->comm, "netd", 4))
+		strlcpy(tmp.release, "5.4.299", sizeof(tmp.release));
+
 	if (copy_to_user(name, &tmp, sizeof(tmp)))
 		return -EFAULT;
 
@@ -1271,6 +1281,16 @@ SYSCALL_DEFINE1(uname, struct old_utsname __user *, name)
 	down_read(&uts_sem);
 	memcpy(&tmp, utsname(), sizeof(tmp));
 	up_read(&uts_sem);
+
+	/*
+	 * Android 16 / 25Q2+ netbpfload rejects kernels reporting < 5.4.
+	 * Spoof uname release to 5.4.299 only for BPF loader daemons.
+	 */
+	if (!strncmp(current->comm, "netbpfload", 10) ||
+	    !strncmp(current->comm, "bpfloader", 9) ||
+	    !strncmp(current->comm, "netd", 4))
+		strlcpy(tmp.release, "5.4.299", sizeof(tmp.release));
+
 	if (copy_to_user(name, &tmp, sizeof(tmp)))
 		return -EFAULT;
 
