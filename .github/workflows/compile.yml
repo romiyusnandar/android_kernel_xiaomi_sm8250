@@ -88,7 +88,19 @@ jobs:
 
           split_boot;
           flash_boot;
-          ## end install
+          ## end boot install
+
+          ## vendor_boot install (dtb for alioth)
+          BLOCK=vendor_boot;
+          IS_SLOT_DEVICE=1;
+          RAMDISK_COMPRESSION=auto;
+          PATCH_VBMETA_FLAG=auto;
+
+          reset_ak;
+
+          split_boot;
+          flash_boot;
+          ## end vendor_boot install
           EOF
 
           cp out/arch/arm64/boot/Image AnyKernel3/Image
