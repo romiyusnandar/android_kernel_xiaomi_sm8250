@@ -4569,10 +4569,6 @@ __alloc_pages_slowpath(gfp_t gfp_mask, unsigned int order,
 	unsigned int cpuset_mems_cookie;
 	unsigned int zonelist_iter_cookie;
 	int reserve_flags;
-
-	pg_data_t *pgdat = ac->preferred_zoneref->zone->zone_pgdat;
-	task_cputime(current, &utime, &stime_s);
-
 	bool woke_kswapd = false;
 	bool used_vmpressure = false;
 
@@ -4867,6 +4863,7 @@ got_pg:
 				"page allocation failure: order:%u", order);
 
 	return page;
+}
 
 static inline bool prepare_alloc_pages(gfp_t gfp_mask, unsigned int order,
 		int preferred_nid, nodemask_t *nodemask,
