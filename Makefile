@@ -724,7 +724,7 @@ KBUILD_LDFLAGS  += -Os
 else
 KBUILD_CFLAGS   += -O3 -march=armv8.2-a+lse -fno-trapping-math -fno-math-errno -mllvm -polly
 KBUILD_AFLAGS   += -O3 -march=armv8.2-a+lse
-KBUILD_LDFLAGS  += -O3,-Bsymbolic-functions,--as-needed -mllvm -polly
+KBUILD_LDFLAGS  += -O3,-Bsymbolic-functions,--as-needed
 endif
 
 ifdef CONFIG_CC_WERROR
