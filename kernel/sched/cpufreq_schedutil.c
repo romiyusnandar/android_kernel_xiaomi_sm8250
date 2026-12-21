@@ -217,13 +217,19 @@ static bool sugov_up_down_rate_limit(struct sugov_policy *sg_policy, u64 time,
 static bool sugov_update_next_freq(struct sugov_policy *sg_policy, u64 time,
 				   unsigned int next_freq)
 {
-	if (sg_policy->next_freq == next_freq)
-		return false;
+	if (sg_policy->need_freq_update) {
+		sg_policy->need_freq_update = false;
+		if (sg_policy->next_freq == next_freq)
+			return false;
+	} else {
+		if (sg_policy->next_freq == next_freq)
+			return false;
 
-	if (sugov_up_down_rate_limit(sg_policy, time, next_freq)) {
-		/* Restore cached freq as next_freq is not changed */
-		sg_policy->cached_raw_freq = sg_policy->prev_cached_raw_freq;
-		return false;
+		if (sugov_up_down_rate_limit(sg_policy, time, next_freq)) {
+			/* Restore cached freq as next_freq is not changed */
+			sg_policy->cached_raw_freq = sg_policy->prev_cached_raw_freq;
+			return false;
+		}
 	}
 
 	sg_policy->next_freq = next_freq;
@@ -657,8 +663,19 @@ static void sugov_walt_adjust(struct sugov_cpu *sg_cpu, unsigned long *util,
 	bool is_hiload;
 	unsigned long pl = sg_cpu->walt_load.pl;
 
-	if (use_pelt())
+	if (use_pelt()) {
+		if (sg_policy->hispeed_util &&
+		    sg_policy->tunables->hispeed_load &&
+		    sg_policy->tunables->hispeed_load <= 100) {
+			unsigned long cur_cap = freq_to_util(sg_policy,
+							     sg_policy->policy->cur);
+			if (cpu_util >= mult_frac(cur_cap,
+						  sg_policy->tunables->hispeed_load,
+						  100))
+				*util = max(*util, sg_policy->hispeed_util);
+		}
 		return;
+	}
 
 	if (is_rtg_boost)
 		*util = max(*util, sg_policy->rtg_boost_util);
