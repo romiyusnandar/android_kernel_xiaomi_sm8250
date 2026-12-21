@@ -83,13 +83,23 @@ static struct boost_drv boost_drv_g __read_mostly = {
 	.boost_waitq = __WAIT_QUEUE_HEAD_INITIALIZER(boost_drv_g.boost_waitq)
 };
 
+static inline bool is_little_cpu(unsigned int cpu)
+{
+	return cpu < 4;
+}
+
+static inline bool is_big_cpu(unsigned int cpu)
+{
+	return cpu >= 4 && cpu < 7;
+}
+
 static unsigned int get_input_boost_freq(struct cpufreq_policy *policy)
 {
 	unsigned int freq;
 
-	if (cpumask_test_cpu(policy->cpu, cpu_lp_mask))
+	if (is_little_cpu(policy->cpu))
 		freq = input_boost_freq_little;
-	else if (cpumask_test_cpu(policy->cpu, cpu_perf_mask))
+	else if (is_big_cpu(policy->cpu))
 		freq = input_boost_freq_big;
 	else
 		freq = input_boost_freq_prime;
@@ -100,9 +110,9 @@ static unsigned int get_max_boost_freq(struct cpufreq_policy *policy)
 {
 	unsigned int freq;
 
-	if (cpumask_test_cpu(policy->cpu, cpu_lp_mask))
+	if (is_little_cpu(policy->cpu))
 		freq = max_boost_freq_little;
-	else if (cpumask_test_cpu(policy->cpu, cpu_perf_mask))
+	else if (is_big_cpu(policy->cpu))
 		freq = max_boost_freq_big;
 	else
 		freq = max_boost_freq_prime;
@@ -113,9 +123,9 @@ static unsigned int get_min_freq(struct cpufreq_policy *policy)
 {
 	unsigned int freq;
 
-	if (cpumask_test_cpu(policy->cpu, cpu_lp_mask))
+	if (is_little_cpu(policy->cpu))
 		freq = cpu_freq_min_little;
-	else if (cpumask_test_cpu(policy->cpu, cpu_perf_mask))
+	else if (is_big_cpu(policy->cpu))
 		freq = cpu_freq_min_big;
 	else
 		freq = cpu_freq_min_prime;
@@ -130,12 +140,20 @@ static void update_online_cpu_policy(void)
 
 	/* Only one CPU from each cluster needs to be updated */
 	get_online_cpus();
-	cpu = cpumask_first_and(cpu_lp_mask, cpu_online_mask);
-	cpufreq_update_policy(cpu);
-	cpu = cpumask_first_and(cpu_perf_mask, cpu_online_mask);
-	cpufreq_update_policy(cpu);
-	cpu = cpumask_first_and(cpu_perfp_mask, cpu_online_mask);
-	cpufreq_update_policy(cpu);
+	for (cpu = 0; cpu < 4; cpu++) {
+		if (cpu_online(cpu)) {
+			cpufreq_update_policy(cpu);
+			break;
+		}
+	}
+	for (cpu = 4; cpu < 7; cpu++) {
+		if (cpu_online(cpu)) {
+			cpufreq_update_policy(cpu);
+			break;
+		}
+	}
+	if (cpu_online(7))
+		cpufreq_update_policy(7);
 	put_online_cpus();
 }
 
